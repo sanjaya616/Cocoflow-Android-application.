@@ -7,9 +7,12 @@ import com.example.data.firebase.CocoflowFirebaseService
 import com.example.data.model.ActivityEvent
 import com.example.data.model.AppPreferences
 import com.example.data.model.EventSeverity
+import com.example.data.model.EventSource
 import com.example.data.model.FirebaseAuthSummary
 import com.example.data.model.FirebaseConfigInfo
+import com.example.data.model.InterlockCheckItem
 import com.example.data.model.MachineTelemetry
+import com.example.data.model.TelemetryEvaluator
 import com.example.data.model.TelemetryFreshness
 import com.example.data.model.TelemetrySamplePoint
 import com.example.data.model.WorkflowMode
@@ -72,6 +75,7 @@ data class CocoflowUiState(
     val telemetry: MachineTelemetry? = null,
     val freshness: TelemetryFreshness = TelemetryFreshness.WAITING,
     val sampleAgeSec: Long? = null,
+    val interlockChecklist: List<InterlockCheckItem> = emptyList(),
     val sampleHistory: List<TelemetrySamplePoint> = emptyList(),
     val activityEvents: List<ActivityEvent> = emptyList(),
     val selectedMode: WorkflowMode = WorkflowMode.LOW,
@@ -234,15 +238,12 @@ class CocoflowViewModel(application: Application) : AndroidViewModel(application
         auxFlow,
         interactionFlow,
     ) { core, aux, inter ->
-        val refTimeMs = core.telemetry?.parsedTimestampMs ?: core.telemetry?.receivedAtMs
-        val ageMs = refTimeMs?.let { (aux.clock - it).coerceAtLeast(0L) }
-        val freshness = when {
-            !core.connected && core.telemetry == null -> TelemetryFreshness.OFFLINE
-            core.telemetry == null -> TelemetryFreshness.WAITING
-            !core.connected -> TelemetryFreshness.OFFLINE
-            ageMs != null && ageMs < 5_000L -> TelemetryFreshness.LIVE
-            else -> TelemetryFreshness.STALE
-        }
+        val (freshness, ageSec) = TelemetryEvaluator.evaluateFreshness(
+            firebaseConnected = core.connected,
+            telemetry = core.telemetry,
+            nowMs = aux.clock,
+        )
+        val checklist = TelemetryEvaluator.buildSafetyInterlockChecklist(core.telemetry)
 
         val combinedEvents = (aux.remoteHistory + aux.localEvents)
             .distinctBy { it.id }
@@ -260,7 +261,8 @@ class CocoflowViewModel(application: Application) : AndroidViewModel(application
             firebaseError = core.error,
             telemetry = core.telemetry,
             freshness = freshness,
-            sampleAgeSec = ageMs?.div(1000L),
+            sampleAgeSec = ageSec,
+            interlockChecklist = checklist,
             sampleHistory = aux.samples,
             activityEvents = combinedEvents,
             selectedMode = aux.mode,
@@ -273,7 +275,10 @@ class CocoflowViewModel(application: Application) : AndroidViewModel(application
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = CocoflowUiState(configInfo = firebaseService.configInfo),
+        initialValue = CocoflowUiState(
+            configInfo = firebaseService.configInfo,
+            interlockChecklist = TelemetryEvaluator.buildSafetyInterlockChecklist(null),
+        ),
     )
 
     private fun recordSessionEvent(
@@ -292,6 +297,7 @@ class CocoflowViewModel(application: Application) : AndroidViewModel(application
             detail = detail,
             category = category,
             severity = severity,
+            source = EventSource.LIVE_SESSION,
             milkWeightG = milkWeightG,
             mode = mode,
         )
@@ -303,7 +309,9 @@ class CocoflowViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun onAppBackground() {
-        firebaseService.stopListening()
+        if (uiState.value.preferences.pauseListenerInBackground) {
+            firebaseService.stopListening()
+        }
     }
 
     fun selectMode(mode: WorkflowMode) {
@@ -322,38 +330,12 @@ class CocoflowViewModel(application: Application) : AndroidViewModel(application
         val action = pendingAction.value ?: return
         pendingAction.value = null
         val state = uiState.value
-        val telemetry = state.telemetry
 
         if (action == PendingControlAction.START_CYCLE) {
-            val safetyRejections = buildList {
-                if (telemetry == null || state.freshness == TelemetryFreshness.OFFLINE) {
-                    add("Machine is offline or no live ESP32 telemetry has been received.")
-                } else {
-                    if (telemetry.safetyOk != true) {
-                        if (telemetry.activeFaults.isNotEmpty()) {
-                            addAll(telemetry.activeFaults)
-                        } else {
-                            add("ESP32 start interlocks are not confirmed ready.")
-                        }
-                    }
-                    if (telemetry.sensors.reservoirFloatOk == false) {
-                        add("Water reservoir reports LOW / EMPTY.")
-                    }
-                    if (telemetry.sensors.safetyLidClosed == false) {
-                        add("Safety lid is OPEN.")
-                    }
-                    if (telemetry.sensors.scrapDetected == false) {
-                        add("Coconut scrap IR has not detected scrap.")
-                    }
-                    val upperG = telemetry.sensors.upperHx711WeightG
-                    if (upperG == null || upperG < 50.0) {
-                        add("Upper load cell scrap weight is below 50 g or unavailable.")
-                    }
-                    if (telemetry.sensors.hx711Ready != true) {
-                        add("Lower HX711 milk scale is not ready.")
-                    }
-                }
-            }.distinct()
+            val safetyRejections = TelemetryEvaluator.collectStartRejections(
+                telemetry = state.telemetry,
+                freshness = state.freshness,
+            )
 
             if (safetyRejections.isNotEmpty()) {
                 controlFeedback.value = ControlFeedback(
@@ -407,6 +389,12 @@ class CocoflowViewModel(application: Application) : AndroidViewModel(application
     fun setDarkTheme(enabled: Boolean) {
         viewModelScope.launch {
             prefsRepository.setDarkTheme(enabled)
+        }
+    }
+
+    fun setPauseListenerInBackground(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepository.setPauseListenerInBackground(enabled)
         }
     }
 

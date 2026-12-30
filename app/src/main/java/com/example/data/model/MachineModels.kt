@@ -33,6 +33,19 @@ enum class SensorHealth {
     }
 }
 
+enum class InterlockStatus {
+    PASS,
+    FAIL,
+    UNKNOWN,
+}
+
+data class InterlockCheckItem(
+    val id: String,
+    val label: String,
+    val status: InterlockStatus,
+    val detail: String,
+)
+
 data class SensorTelemetry(
     val tcrt5000Rpm: Double? = null,
     val tcrt5000Connected: Boolean? = null,
@@ -118,6 +131,11 @@ enum class EventSeverity {
     CRITICAL,
 }
 
+enum class EventSource(val badgeLabel: String) {
+    FIREBASE_HISTORY("Firebase History"),
+    LIVE_SESSION("Live Session"),
+}
+
 data class ActivityEvent(
     val id: String,
     val timestampMs: Long,
@@ -125,6 +143,7 @@ data class ActivityEvent(
     val detail: String,
     val category: String,
     val severity: EventSeverity,
+    val source: EventSource = EventSource.LIVE_SESSION,
     val milkWeightG: Double? = null,
     val durationSec: Int? = null,
     val mode: String? = null,
@@ -138,6 +157,7 @@ data class FirebaseConfigInfo(
     val commandsPath: String,
     val isConfigured: Boolean,
     val missingKeys: List<String>,
+    val placeholderKeysDetected: List<String> = emptyList(),
 )
 
 data class FirebaseAuthSummary(
@@ -149,6 +169,7 @@ data class FirebaseAuthSummary(
 
 data class AppPreferences(
     val darkTheme: Boolean = false,
+    val pauseListenerInBackground: Boolean = true,
     val notifyCycleComplete: Boolean = true,
     val notifyLowWater: Boolean = true,
     val notifyFilterReminder: Boolean = true,

@@ -1,8 +1,11 @@
 package com.example.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -13,17 +16,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -54,19 +54,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,8 +84,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
 import com.example.data.model.TelemetryFreshness
+import com.example.ui.components.CocoflowEaseOutExpo
 import com.example.ui.components.ControlConfirmationDialog
 import com.example.ui.components.IntroCurtainOverlay
+import com.example.ui.components.rememberReducedMotionEnabled
 import com.example.ui.screens.ActivityScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.MachineControlScreen
@@ -91,6 +97,7 @@ import com.example.ui.theme.CocoflowTheme
 import com.example.ui.theme.CocoflowThemeTokens
 import com.example.ui.viewmodel.CocoflowUiState
 import com.example.ui.viewmodel.CocoflowViewModel
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -165,10 +172,61 @@ private val NAV_DESTINATIONS = listOf(
 @Composable
 fun CocoflowApp(
     viewModel: CocoflowViewModel,
+    initialIntroDismissed: Boolean = false,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var introDismissed by rememberSaveable { mutableStateOf(false) }
+    CocoflowAppContent(
+        uiState = uiState,
+        initialIntroDismissed = initialIntroDismissed,
+        onSelectMode = viewModel::selectMode,
+        onRequestAction = viewModel::requestControlAction,
+        onDismissPendingAction = viewModel::dismissPendingAction,
+        onConfirmPendingAction = viewModel::confirmPendingAction,
+        onClearControlFeedback = viewModel::clearControlFeedback,
+        onSetDarkTheme = viewModel::setDarkTheme,
+        onSetPauseInBackground = viewModel::setPauseListenerInBackground,
+        onSignInWithEmail = viewModel::signInWithEmail,
+        onSignOut = viewModel::signOutFirebase,
+        onReconnect = viewModel::reconnectFirebase,
+        onUpdateNotificationPrefs = viewModel::updateNotificationPrefs,
+        onAcknowledgeAllAlerts = viewModel::acknowledgeAllAlerts,
+    )
+}
+
+@Composable
+fun CocoflowAppContent(
+    uiState: CocoflowUiState,
+    initialIntroDismissed: Boolean = false,
+    onSelectMode: (com.example.data.model.WorkflowMode) -> Unit = {},
+    onRequestAction: (com.example.ui.viewmodel.PendingControlAction) -> Unit = {},
+    onDismissPendingAction: () -> Unit = {},
+    onConfirmPendingAction: () -> Unit = {},
+    onClearControlFeedback: () -> Unit = {},
+    onSetDarkTheme: (Boolean) -> Unit = {},
+    onSetPauseInBackground: (Boolean) -> Unit = {},
+    onSignInWithEmail: (String, String) -> Unit = { _, _ -> },
+    onSignOut: () -> Unit = {},
+    onReconnect: () -> Unit = {},
+    onUpdateNotificationPrefs: (Boolean?, Boolean?, Boolean?, Boolean?) -> Unit = { _, _, _, _ -> },
+    onAcknowledgeAllAlerts: () -> Unit = {},
+) {
+    var introDismissed by rememberSaveable { mutableStateOf(initialIntroDismissed) }
     var notificationsOpen by rememberSaveable { mutableStateOf(false) }
+    val reducedMotion = rememberReducedMotionEnabled()
+
+    // Shell rise-in animation matching App.tsx (720ms, 60ms delay, y: 32 -> 0, scale: 0.99 -> 1)
+    val shellReveal = remember { Animatable(if (initialIntroDismissed || reducedMotion) 1f else 0f) }
+    LaunchedEffect(introDismissed, reducedMotion) {
+        if (introDismissed) {
+            if (reducedMotion) {
+                shellReveal.snapTo(1f)
+            } else {
+                shellReveal.snapTo(0f)
+                delay(60)
+                shellReveal.animateTo(1f, tween(720, easing = CocoflowEaseOutExpo))
+            }
+        }
+    }
 
     CocoflowTheme(darkTheme = uiState.preferences.darkTheme) {
         val colors = CocoflowThemeTokens.colors
@@ -190,12 +248,24 @@ fun CocoflowApp(
             }
         }
 
+        val pageTransitionMs = if (reducedMotion) 0 else 240
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(colors.canvas),
         ) {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = shellReveal.value
+                        alpha = if (introDismissed) p else 0f
+                        scaleX = 0.99f + (0.01f * p)
+                        scaleY = 0.99f + (0.01f * p)
+                        translationY = (1f - p) * 28.dp.toPx()
+                    },
+            ) {
                 val useNavigationRail = maxWidth >= 600.dp
 
                 Row(modifier = Modifier.fillMaxSize()) {
@@ -203,6 +273,7 @@ fun CocoflowApp(
                         CocoflowSideRail(
                             activeNav = activeNav,
                             onSelect = { navigateTo(it.route) },
+                            onReplayIntro = { introDismissed = false },
                         )
                     }
 
@@ -215,6 +286,7 @@ fun CocoflowApp(
                             CocoflowTopHeader(
                                 title = activeNav.title,
                                 uiState = uiState,
+                                onReplayIntro = { introDismissed = false },
                                 onOpenNotifications = { notificationsOpen = true },
                             )
 
@@ -275,6 +347,21 @@ fun CocoflowApp(
                                 NavHost(
                                     navController = navController,
                                     startDestination = DashboardRoute,
+                                    enterTransition = {
+                                        fadeIn(tween(pageTransitionMs, easing = CocoflowEaseOutExpo)) +
+                                            slideInVertically(tween(pageTransitionMs, easing = CocoflowEaseOutExpo)) { 18 }
+                                    },
+                                    exitTransition = {
+                                        fadeOut(tween(pageTransitionMs, easing = CocoflowEaseOutExpo)) +
+                                            slideOutVertically(tween(pageTransitionMs, easing = CocoflowEaseOutExpo)) { -14 }
+                                    },
+                                    popEnterTransition = {
+                                        fadeIn(tween(pageTransitionMs, easing = CocoflowEaseOutExpo)) +
+                                            slideInVertically(tween(pageTransitionMs, easing = CocoflowEaseOutExpo)) { 14 }
+                                    },
+                                    popExitTransition = {
+                                        fadeOut(tween(pageTransitionMs, easing = CocoflowEaseOutExpo))
+                                    },
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .widthIn(max = 840.dp),
@@ -284,14 +371,15 @@ fun CocoflowApp(
                                             uiState = uiState,
                                             onOpenControl = { navigateTo(ControlRoute) },
                                             onOpenSettings = { navigateTo(SettingsRoute) },
+                                            onRetryConnection = onReconnect,
                                         )
                                     }
                                     composable<ControlRoute> {
                                         MachineControlScreen(
                                             uiState = uiState,
-                                            onSelectMode = viewModel::selectMode,
-                                            onRequestAction = viewModel::requestControlAction,
-                                            onClearFeedback = viewModel::clearControlFeedback,
+                                            onSelectMode = onSelectMode,
+                                            onRequestAction = onRequestAction,
+                                            onClearFeedback = onClearControlFeedback,
                                         )
                                     }
                                     composable<SensorsRoute> {
@@ -303,11 +391,13 @@ fun CocoflowApp(
                                     composable<SettingsRoute> {
                                         SettingsScreen(
                                             uiState = uiState,
-                                            onSetDarkTheme = viewModel::setDarkTheme,
-                                            onSignInWithEmail = viewModel::signInWithEmail,
-                                            onSignOut = viewModel::signOutFirebase,
-                                            onReconnect = viewModel::reconnectFirebase,
-                                            onUpdateNotificationPrefs = viewModel::updateNotificationPrefs,
+                                            onSetDarkTheme = onSetDarkTheme,
+                                            onSetPauseInBackground = onSetPauseInBackground,
+                                            onSignInWithEmail = onSignInWithEmail,
+                                            onSignOut = onSignOut,
+                                            onReconnect = onReconnect,
+                                            onUpdateNotificationPrefs = onUpdateNotificationPrefs,
+                                            onReplayIntro = { introDismissed = false },
                                         )
                                     }
                                 }
@@ -329,8 +419,8 @@ fun CocoflowApp(
                         // Transient Cocoflow Toast Banner
                         androidx.compose.animation.AnimatedVisibility(
                             visible = uiState.toastMessage != null,
-                            enter = fadeIn(),
-                            exit = fadeOut(),
+                            enter = fadeIn(tween(200)),
+                            exit = fadeOut(tween(200)),
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
@@ -358,12 +448,23 @@ fun CocoflowApp(
                 }
             }
 
-            // Confirmation Dialog for Machine Actions
+            // Confirmation Dialog for Machine Actions (styled after ConfirmDialog.tsx)
             uiState.pendingAction?.let { pending ->
+                val details = listOf(
+                    "Machine ID" to uiState.configInfo.machineId,
+                    "Selected Mode" to "${uiState.selectedMode.code} (${uiState.selectedMode.summary})",
+                    "Milk Target" to "${uiState.telemetry?.milkTargetWeightG?.toInt() ?: 200} g",
+                    "Safety Interlocks" to when (uiState.telemetry?.safetyOk) {
+                        true -> "Reported Ready"
+                        false -> "Blocked / Fault"
+                        null -> "Unconfirmed (Offline)"
+                    },
+                )
                 ControlConfirmationDialog(
                     action = pending,
-                    onDismiss = viewModel::dismissPendingAction,
-                    onConfirm = viewModel::confirmPendingAction,
+                    details = details,
+                    onDismiss = onDismissPendingAction,
+                    onConfirm = onConfirmPendingAction,
                 )
             }
 
@@ -372,16 +473,18 @@ fun CocoflowApp(
                 NotificationsDialog(
                     uiState = uiState,
                     onDismiss = { notificationsOpen = false },
-                    onMarkAllRead = {
-                        viewModel.acknowledgeAllAlerts()
-                    },
+                    onMarkAllRead = onAcknowledgeAllAlerts,
                 )
             }
 
-            // Official Cocoflow Intro Curtain Overlay matching LandingIntroCurtain.tsx
+            // Official Cocoflow Animated Intro Curtain matching LandingIntroCurtain.tsx (820ms upward curtain exit)
             AnimatedVisibility(
                 visible = !introDismissed,
-                exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+                enter = fadeIn(tween(if (reducedMotion) 0 else 280)),
+                exit = slideOutVertically(
+                    animationSpec = tween(if (reducedMotion) 0 else 820, easing = CocoflowEaseOutExpo),
+                    targetOffsetY = { -it },
+                ) + fadeOut(tween(if (reducedMotion) 0 else 650)),
             ) {
                 IntroCurtainOverlay(onEnter = { introDismissed = true })
             }
@@ -393,6 +496,7 @@ fun CocoflowApp(
 private fun CocoflowTopHeader(
     title: String,
     uiState: CocoflowUiState,
+    onReplayIntro: () -> Unit,
     onOpenNotifications: () -> Unit,
 ) {
     val colors = CocoflowThemeTokens.colors
@@ -414,7 +518,16 @@ private fun CocoflowTopHeader(
                 shape = RoundedCornerShape(12.dp),
                 color = Color.White,
                 shadowElevation = 2.dp,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = "Replay Cocoflow intro curtain",
+                        onClick = onReplayIntro,
+                    )
+                    .testTag("top_logo_replay_intro"),
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.cocoflow_logo),
@@ -578,6 +691,7 @@ private fun CocoflowFloatingBottomDock(
 private fun CocoflowSideRail(
     activeNav: CocoflowNavDestination,
     onSelect: (CocoflowNavDestination) -> Unit,
+    onReplayIntro: () -> Unit,
 ) {
     val colors = CocoflowThemeTokens.colors
     NavigationRail(
@@ -589,7 +703,10 @@ private fun CocoflowSideRail(
                 color = Color.White,
                 modifier = Modifier
                     .padding(top = 12.dp, bottom = 8.dp)
-                    .size(44.dp),
+                    .minimumInteractiveComponentSize()
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(onClick = onReplayIntro),
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.cocoflow_logo),

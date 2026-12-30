@@ -5,6 +5,7 @@ import com.example.BuildConfig
 import com.example.data.model.ActivityEvent
 import com.example.data.model.ActuatorState
 import com.example.data.model.EventSeverity
+import com.example.data.model.EventSource
 import com.example.data.model.FirebaseAuthSummary
 import com.example.data.model.FirebaseConfigInfo
 import com.example.data.model.MachineTelemetry
@@ -17,6 +18,7 @@ import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.Query
 import com.google.firebase.database.ValueEventListener
 import java.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,37 +40,20 @@ class CocoflowFirebaseService(context: Context) {
 
     companion object {
         private const val APP_NAME = "cocoflow-rtdb"
-        const val DEFAULT_PROJECT_ID = "cocoflow-d6d46"
-        const val DEFAULT_DATABASE_URL = "https://cocoflow-d6d46-default-rtdb.europe-west1.firebasedatabase.app"
-        const val DEFAULT_MACHINE_ID = "cocoflow-01"
     }
 
-    private fun cleanSecret(raw: String): String =
-        raw.trim().takeUnless { it.equals("UNSET", ignoreCase = true) }.orEmpty()
+    private val apiKey: String = FirebaseSecretSanitizer.clean(BuildConfig.VITE_FIREBASE_API_KEY)
+    private val appId: String = FirebaseSecretSanitizer.clean(BuildConfig.VITE_FIREBASE_APP_ID)
+    private val storageBucket: String = FirebaseSecretSanitizer.clean(BuildConfig.VITE_FIREBASE_STORAGE_BUCKET)
+    private val senderId: String = FirebaseSecretSanitizer.clean(BuildConfig.VITE_FIREBASE_MESSAGING_SENDER_ID)
 
-    private val apiKey: String = cleanSecret(BuildConfig.VITE_FIREBASE_API_KEY)
-    private val appId: String = cleanSecret(BuildConfig.VITE_FIREBASE_APP_ID)
-    private val projectId: String = cleanSecret(BuildConfig.VITE_FIREBASE_PROJECT_ID).ifEmpty { DEFAULT_PROJECT_ID }
-    private val databaseUrl: String = cleanSecret(BuildConfig.VITE_FIREBASE_DATABASE_URL).ifEmpty { DEFAULT_DATABASE_URL }
-    private val storageBucket: String = cleanSecret(BuildConfig.VITE_FIREBASE_STORAGE_BUCKET)
-    private val senderId: String = cleanSecret(BuildConfig.VITE_FIREBASE_MESSAGING_SENDER_ID)
-    private val machineId: String = cleanSecret(BuildConfig.VITE_FIREBASE_MACHINE_ID).ifEmpty { DEFAULT_MACHINE_ID }
-
-    val configInfo: FirebaseConfigInfo = run {
-        val missing = buildList {
-            if (apiKey.isEmpty()) add("VITE_FIREBASE_API_KEY")
-            if (appId.isEmpty()) add("VITE_FIREBASE_APP_ID")
-        }
-        FirebaseConfigInfo(
-            projectId = projectId,
-            databaseUrl = databaseUrl,
-            machineId = machineId,
-            telemetryPath = "/machines/$machineId/telemetry",
-            commandsPath = "/machines/$machineId/commands",
-            isConfigured = missing.isEmpty(),
-            missingKeys = missing,
-        )
-    }
+    val configInfo: FirebaseConfigInfo = FirebaseSecretSanitizer.buildConfigInfo(
+        rawApiKey = BuildConfig.VITE_FIREBASE_API_KEY,
+        rawAppId = BuildConfig.VITE_FIREBASE_APP_ID,
+        rawProjectId = BuildConfig.VITE_FIREBASE_PROJECT_ID,
+        rawDatabaseUrl = BuildConfig.VITE_FIREBASE_DATABASE_URL,
+        rawMachineId = BuildConfig.VITE_FIREBASE_MACHINE_ID,
+    )
 
     private var firebaseApp: FirebaseApp? = null
     private var firebaseAuth: FirebaseAuth? = null
@@ -78,7 +63,7 @@ class CocoflowFirebaseService(context: Context) {
     private var connectedListener: ValueEventListener? = null
     private var telemetryRef: DatabaseReference? = null
     private var telemetryListener: ValueEventListener? = null
-    private var historyRef: DatabaseReference? = null
+    private var historyQuery: Query? = null
     private var historyListener: ValueEventListener? = null
     private var authStateListener: FirebaseAuth.AuthStateListener? = null
 
@@ -111,8 +96,8 @@ class CocoflowFirebaseService(context: Context) {
                     FirebaseOptions.Builder()
                         .setApiKey(apiKey)
                         .setApplicationId(appId)
-                        .setProjectId(projectId)
-                        .setDatabaseUrl(databaseUrl)
+                        .setProjectId(configInfo.projectId)
+                        .setDatabaseUrl(configInfo.databaseUrl)
                         .apply {
                             if (storageBucket.isNotEmpty()) setStorageBucket(storageBucket)
                             if (senderId.isNotEmpty()) setGcmSenderId(senderId)
@@ -122,14 +107,19 @@ class CocoflowFirebaseService(context: Context) {
                 )
                 firebaseApp?.let { app ->
                     firebaseAuth = FirebaseAuth.getInstance(app)
-                    firebaseDatabase = FirebaseDatabase.getInstance(app, databaseUrl)
+                    firebaseDatabase = FirebaseDatabase.getInstance(app, configInfo.databaseUrl)
                     attachAuthListener()
                 }
             } catch (e: Exception) {
                 _errorMessage.value = "Firebase init failed: ${e.localizedMessage ?: "Check Firebase credentials"}"
             }
         } else {
-            _errorMessage.value = "Firebase Secrets not configured (${configInfo.missingKeys.joinToString(", ")}). Add them in AI Studio Secrets."
+            val suffix = if (configInfo.placeholderKeysDetected.isNotEmpty()) {
+                " Replace template placeholders in AI Studio Secrets with real ${configInfo.projectId} values."
+            } else {
+                " Add them in AI Studio Secrets."
+            }
+            _errorMessage.value = "Firebase Secrets not configured (${configInfo.missingKeys.joinToString(", ")}).$suffix"
         }
     }
 
@@ -156,7 +146,11 @@ class CocoflowFirebaseService(context: Context) {
 
     suspend fun signInWithEmail(email: String, password: String): Result<Unit> {
         val auth = firebaseAuth
-            ?: return Result.failure(IllegalStateException("Firebase is not configured. Add VITE_FIREBASE_API_KEY and VITE_FIREBASE_APP_ID in AI Studio Secrets."))
+            ?: return Result.failure(
+                IllegalStateException(
+                    "Firebase is not configured. Replace placeholder Secrets (${configInfo.missingKeys.joinToString(", ")}) with real ${configInfo.projectId} credentials in AI Studio Secrets.",
+                ),
+            )
         if (email.isBlank() || password.isBlank()) {
             return Result.failure(IllegalArgumentException("Enter both email and password."))
         }
@@ -209,7 +203,7 @@ class CocoflowFirebaseService(context: Context) {
         connectedListener = cListener
         cRef.addValueEventListener(cListener)
 
-        val tRef = db.getReference("machines/$machineId/telemetry")
+        val tRef = db.getReference("machines/${configInfo.machineId}/telemetry")
         val tListener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 _isLoading.value = false
@@ -217,7 +211,7 @@ class CocoflowFirebaseService(context: Context) {
                     _telemetry.value = null
                     return
                 }
-                _telemetry.value = parseTelemetrySnapshot(snapshot, machineId)
+                _telemetry.value = parseTelemetrySnapshot(snapshot, configInfo.machineId)
                 _errorMessage.value = null
             }
 
@@ -225,7 +219,7 @@ class CocoflowFirebaseService(context: Context) {
                 _isLoading.value = false
                 _errorMessage.value = when (error.code) {
                     DatabaseError.PERMISSION_DENIED ->
-                        "Firebase permission denied on /machines/$machineId/telemetry. Sign in with an authorized account."
+                        "Firebase permission denied on /machines/${configInfo.machineId}/telemetry. Sign in with an authorized account."
                     else -> error.message
                 }
             }
@@ -234,7 +228,7 @@ class CocoflowFirebaseService(context: Context) {
         telemetryListener = tListener
         tRef.addValueEventListener(tListener)
 
-        val hRef = db.getReference("machines/$machineId/history")
+        val hQuery = db.getReference("machines/${configInfo.machineId}/history").limitToLast(50)
         val hListener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 if (!snapshot.exists()) {
@@ -251,19 +245,20 @@ class CocoflowFirebaseService(context: Context) {
                 // History node is optional; do not override primary telemetry errors
             }
         }
-        historyRef = hRef
+        historyQuery = hQuery
         historyListener = hListener
-        hRef.limitToLast(50).addValueEventListener(hListener)
+        hQuery.addValueEventListener(hListener)
     }
 
     fun stopListening() {
         if (!listenersActive) return
         connectedListener?.let { connectedRef?.removeEventListener(it) }
         telemetryListener?.let { telemetryRef?.removeEventListener(it) }
-        historyListener?.let { historyRef?.removeEventListener(it) }
+        historyListener?.let { historyQuery?.removeEventListener(it) }
         connectedListener = null
         telemetryListener = null
         historyListener = null
+        historyQuery = null
         listenersActive = false
         _realtimeConnected.value = false
         _isLoading.value = false
@@ -383,6 +378,7 @@ class CocoflowFirebaseService(context: Context) {
             detail = child.stringAt("notes") ?: "Status: $status",
             category = status,
             severity = severity,
+            source = EventSource.FIREBASE_HISTORY,
             milkWeightG = child.doubleAt("actualWeightG") ?: child.doubleAt("milkWeightG"),
             durationSec = child.intAt("durationSec"),
             mode = child.stringAt("workflowMode") ?: child.stringAt("mode"),

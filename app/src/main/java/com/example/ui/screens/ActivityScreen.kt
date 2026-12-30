@@ -39,6 +39,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.ActivityEvent
 import com.example.data.model.EventSeverity
+import com.example.data.model.EventSource
+import com.example.ui.components.CocoflowAnimatedSection
 import com.example.ui.components.CocoflowBannerHeader
 import com.example.ui.components.CocoflowCard
 import com.example.ui.components.CocoflowInsetBox
@@ -78,81 +80,88 @@ fun ActivityScreen(
             val matchesQuery = q.isEmpty() ||
                 event.title.contains(q, ignoreCase = true) ||
                 event.detail.contains(q, ignoreCase = true) ||
-                event.category.contains(q, ignoreCase = true)
+                event.category.contains(q, ignoreCase = true) ||
+                event.source.badgeLabel.contains(q, ignoreCase = true)
             matchesFilter && matchesQuery
         }
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("activity_screen"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            CocoflowBannerHeader(
-                eyebrow = "ACTIVITY & HISTORY",
-                title = "Extraction & event log",
-                subtitle = "Real-time machine transitions and available Firebase records for ${uiState.configInfo.machineId}",
-                eyebrowIcon = Icons.Rounded.History,
-            )
+            CocoflowAnimatedSection(delayMillis = 0) {
+                CocoflowBannerHeader(
+                    eyebrow = "ACTIVITY & HISTORY",
+                    title = "Extraction & event log",
+                    subtitle = "Real-time machine transitions and available Firebase records for ${uiState.configInfo.machineId}",
+                    eyebrowIcon = Icons.Rounded.History,
+                )
+            }
         }
 
         // Search & Filter Toolbar matching HistoryPage.tsx
         item {
-            CocoflowCard {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = {
-                        Text(
-                            "Search events, faults, or stages…",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = colors.muted,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = colors.accentTeal,
-                        unfocusedBorderColor = colors.border,
-                        focusedContainerColor = colors.recessed,
-                        unfocusedContainerColor = colors.recessed,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("activity_search_input"),
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ActivityFilter.entries.forEach { itemFilter ->
-                        val selected = filter == itemFilter
-                        FilterChip(
-                            selected = selected,
-                            onClick = { filter = itemFilter },
-                            label = {
-                                Text(
-                                    text = itemFilter.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = colors.bannerBg,
-                                selectedLabelColor = Color.White,
-                                containerColor = colors.recessed,
-                                labelColor = colors.heading,
-                            ),
-                            modifier = Modifier.testTag("activity_filter_${itemFilter.name.lowercase()}"),
-                        )
+            CocoflowAnimatedSection(delayMillis = 50) {
+                CocoflowCard {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = {
+                            Text(
+                                "Search events, faults, or stages…",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = colors.muted,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.accentTeal,
+                            unfocusedBorderColor = colors.border,
+                            focusedContainerColor = colors.recessed,
+                            unfocusedContainerColor = colors.recessed,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("activity_search_input"),
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ActivityFilter.entries.forEach { itemFilter ->
+                            val selected = filter == itemFilter
+                            FilterChip(
+                                selected = selected,
+                                onClick = { filter = itemFilter },
+                                label = {
+                                    Text(
+                                        text = itemFilter.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = colors.bannerBg,
+                                    selectedLabelColor = Color.White,
+                                    containerColor = colors.recessed,
+                                    labelColor = colors.heading,
+                                ),
+                                modifier = Modifier.testTag("activity_filter_${itemFilter.name.lowercase()}"),
+                            )
+                        }
                     }
                 }
             }
@@ -160,40 +169,42 @@ fun ActivityScreen(
 
         // Session Summary Counters (Real backend values only, N/A if unavailable)
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, colors.border),
+            CocoflowAnimatedSection(delayMillis = 80) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text("TODAY CYCLES", style = MaterialTheme.typography.labelMedium, color = colors.muted)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = uiState.telemetry?.todayCompletedCount?.toString() ?: "N/A",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = colors.heading,
-                        )
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.border),
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text("TODAY CYCLES", style = MaterialTheme.typography.labelMedium, color = colors.muted)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = uiState.telemetry?.todayCompletedCount?.toString() ?: "N/A",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.heading,
+                            )
+                        }
                     }
-                }
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, colors.border),
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text("TOTAL CYCLES", style = MaterialTheme.typography.labelMedium, color = colors.muted)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = uiState.telemetry?.totalCycles?.toString() ?: "N/A",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = colors.heading,
-                        )
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.border),
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text("TOTAL CYCLES", style = MaterialTheme.typography.labelMedium, color = colors.muted)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = uiState.telemetry?.totalCycles?.toString() ?: "N/A",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.heading,
+                            )
+                        }
                     }
                 }
             }
@@ -201,30 +212,32 @@ fun ActivityScreen(
 
         if (filteredEvents.isEmpty()) {
             item {
-                CocoflowCard {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 18.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.History,
-                            contentDescription = null,
-                            tint = colors.muted,
-                            modifier = Modifier.size(34.dp),
-                        )
-                        Text(
-                            text = "No recorded machine events yet",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.heading,
-                        )
-                        Text(
-                            text = "Cocoflow Mobile never fabricates historical cycles. Live connection changes, safety faults, and stage updates appear here automatically, along with any records stored under /machines/${uiState.configInfo.machineId}/history.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.muted,
-                        )
+                CocoflowAnimatedSection(delayMillis = 100) {
+                    CocoflowCard {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = null,
+                                tint = colors.muted,
+                                modifier = Modifier.size(34.dp),
+                            )
+                            Text(
+                                text = "No recorded machine events yet",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.heading,
+                            )
+                            Text(
+                                text = "Cocoflow Mobile never fabricates historical cycles. Live connection changes, safety faults, and stage updates appear here automatically, along with any records stored under /machines/${uiState.configInfo.machineId}/history.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.muted,
+                            )
+                        }
                     }
                 }
             }
@@ -252,6 +265,7 @@ private fun ActivityEventCard(
         EventSeverity.WARNING -> PillTone.WARN
         EventSeverity.CRITICAL -> PillTone.FAULT
     }
+    val sourceTone = if (event.source == EventSource.FIREBASE_HISTORY) PillTone.OK else PillTone.NEUTRAL
 
     CocoflowCard {
         Row(
@@ -278,24 +292,30 @@ private fun ActivityEventCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = formattedTime,
                     style = MonoSmallStyle,
                     color = colors.muted,
                 )
-                val extras = buildList {
-                    event.mode?.let { add("Mode $it") }
-                    event.milkWeightG?.let { add(String.format("%.1f g", it)) }
-                    event.durationSec?.let { add("${it}s") }
-                }.joinToString(" · ")
-                if (extras.isNotEmpty()) {
-                    Text(
-                        text = extras,
-                        style = MonoSmallStyle.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.accentTeal,
-                    )
-                }
+                StatusPillBadge(
+                    text = event.source.badgeLabel,
+                    tone = sourceTone,
+                )
+            }
+            val extras = buildList {
+                event.mode?.let { add("Mode $it") }
+                event.milkWeightG?.let { add(String.format("%.1f g", it)) }
+                event.durationSec?.let { add("${it}s") }
+            }.joinToString(" · ")
+            if (extras.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = extras,
+                    style = MonoSmallStyle.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.accentTeal,
+                )
             }
         }
     }

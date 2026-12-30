@@ -18,9 +18,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.SensorHealth
+import com.example.ui.components.CocoflowAnimatedSection
 import com.example.ui.components.CocoflowBannerHeader
 import com.example.ui.components.CocoflowCard
 import com.example.ui.components.CocoflowInsetBox
@@ -48,6 +50,16 @@ fun SensorsScreen(
     val colors = CocoflowThemeTokens.colors
     val telemetry = uiState.telemetry
     val s = telemetry?.sensors
+
+    val milkPoints = uiState.sampleHistory.mapNotNull { pt ->
+        pt.milkWeightG?.let { pt.timeLabel to it }
+    }
+    val rpmPoints = uiState.sampleHistory.mapNotNull { pt ->
+        pt.rpm?.let { pt.timeLabel to it }
+    }
+    val progressPoints = uiState.sampleHistory.mapNotNull { pt ->
+        pt.progressPct?.let { pt.timeLabel to it.toDouble() }
+    }
 
     val channels = listOf(
         SensorChannelDetail(
@@ -167,44 +179,75 @@ fun SensorsScreen(
     )
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("sensors_screen"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            CocoflowBannerHeader(
-                eyebrow = "LIVE MONITORING",
-                title = "Detailed sensor telemetry",
-                subtitle = "Live ESP32 hardware channels streamed from ${uiState.configInfo.telemetryPath}",
-                eyebrowIcon = Icons.Rounded.Sensors,
-            )
+            CocoflowAnimatedSection(delayMillis = 0) {
+                CocoflowBannerHeader(
+                    eyebrow = "LIVE MONITORING",
+                    title = "Detailed sensor telemetry",
+                    subtitle = "Live ESP32 hardware channels streamed from ${uiState.configInfo.telemetryPath}",
+                    eyebrowIcon = Icons.Rounded.Sensors,
+                )
+            }
         }
 
         item {
-            TelemetryFreshnessBanner(
-                freshness = uiState.freshness,
-                sampleAgeSec = uiState.sampleAgeSec,
-                lastTimestamp = telemetry?.timestampIso,
-            )
+            CocoflowAnimatedSection(delayMillis = 50) {
+                TelemetryFreshnessBanner(
+                    freshness = uiState.freshness,
+                    sampleAgeSec = uiState.sampleAgeSec,
+                    lastTimestamp = telemetry?.timestampIso,
+                )
+            }
         }
 
-        // Live Real-Sample Sparklines (never synthetic)
+        // 3 Real-Sample Telemetry Charts matching TelemetryCharts.tsx (never synthetic)
         item {
-            TelemetrySparklineChart(
-                title = "Collected Milk Weight (HX711 Lower)",
-                unit = "g",
-                values = uiState.sampleHistory.mapNotNull { it.milkWeightG },
-                lineColor = colors.accentTeal,
-            )
+            CocoflowAnimatedSection(delayMillis = 80) {
+                TelemetrySparklineChart(
+                    title = "Collected Milk Weight (Lower HX711)",
+                    subtitle = "Touch or drag along the curve to inspect captured samples",
+                    unit = "g",
+                    points = milkPoints,
+                    lineColor = colors.accentTeal,
+                    targetValue = telemetry?.milkTargetWeightG ?: 200.0,
+                    targetLabel = "Cutoff",
+                    minCeiling = 240.0,
+                )
+            }
         }
 
         item {
-            TelemetrySparklineChart(
-                title = "Motor Speed (TCRT5000)",
-                unit = "RPM",
-                values = uiState.sampleHistory.mapNotNull { it.rpm },
-                lineColor = colors.accentFresh,
-            )
+            CocoflowAnimatedSection(delayMillis = 110) {
+                TelemetrySparklineChart(
+                    title = "Motor Speed (TCRT5000)",
+                    subtitle = "775 extraction motor optical tachometer",
+                    unit = "RPM",
+                    points = rpmPoints,
+                    lineColor = colors.accentFresh,
+                    minCeiling = 1200.0,
+                )
+            }
+        }
+
+        item {
+            CocoflowAnimatedSection(delayMillis = 140) {
+                TelemetrySparklineChart(
+                    title = "Cycle Progress",
+                    subtitle = "Overall extraction workflow completion",
+                    unit = "%",
+                    points = progressPoints,
+                    lineColor = colors.bannerBg,
+                    targetValue = 100.0,
+                    targetLabel = "Complete",
+                    minCeiling = 100.0,
+                )
+            }
         }
 
         // Detailed Hardware Sensor Channel List

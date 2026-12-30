@@ -14,19 +14,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -44,8 +51,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.ui.components.CocoflowAnimatedSection
 import com.example.ui.components.CocoflowBannerHeader
 import com.example.ui.components.CocoflowCard
 import com.example.ui.components.CocoflowInsetBox
@@ -59,248 +71,310 @@ import com.example.ui.viewmodel.CocoflowUiState
 fun SettingsScreen(
     uiState: CocoflowUiState,
     onSetDarkTheme: (Boolean) -> Unit,
+    onSetPauseInBackground: (Boolean) -> Unit,
     onSignInWithEmail: (String, String) -> Unit,
     onSignOut: () -> Unit,
     onReconnect: () -> Unit,
     onUpdateNotificationPrefs: (Boolean?, Boolean?, Boolean?, Boolean?) -> Unit,
+    onReplayIntro: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = CocoflowThemeTokens.colors
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var passwordVisible by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("settings_screen"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            CocoflowBannerHeader(
-                eyebrow = "CONFIGURATION",
-                title = "Settings & Firebase link",
-                subtitle = "Project ${uiState.configInfo.projectId} · Machine ${uiState.configInfo.machineId}",
-                eyebrowIcon = Icons.Rounded.Settings,
-            )
+            CocoflowAnimatedSection(delayMillis = 0) {
+                CocoflowBannerHeader(
+                    eyebrow = "CONFIGURATION",
+                    title = "Settings & Firebase link",
+                    subtitle = "Project ${uiState.configInfo.projectId} · Machine ${uiState.configInfo.machineId}",
+                    eyebrowIcon = Icons.Rounded.Settings,
+                )
+            }
         }
 
         // Application Theme Selector matching SettingsPage.tsx (Warm Cream Light / Deep Forest Dark)
         item {
-            CocoflowCard {
-                Text(
-                    text = "Appearance",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.heading,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Switch between the official Cocoflow Warm Cream and Deep Forest palettes.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.muted,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    val isDark = uiState.preferences.darkTheme
-                    Button(
-                        onClick = { onSetDarkTheme(false) },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (!isDark) colors.bannerBg else colors.recessed,
-                            contentColor = if (!isDark) Color.White else colors.heading,
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("theme_light_button"),
+            CocoflowAnimatedSection(delayMillis = 50) {
+                CocoflowCard {
+                    Text(
+                        text = "Appearance",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.heading,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Switch between the official Cocoflow Warm Cream and Deep Forest palettes.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.LightMode,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Warm Cream", fontWeight = FontWeight.SemiBold)
-                    }
-                    Button(
-                        onClick = { onSetDarkTheme(true) },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isDark) colors.accentTeal else colors.recessed,
-                            contentColor = if (isDark) Color.White else colors.heading,
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("theme_dark_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DarkMode,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Deep Forest", fontWeight = FontWeight.SemiBold)
+                        val isDark = uiState.preferences.darkTheme
+                        Button(
+                            onClick = { onSetDarkTheme(false) },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (!isDark) colors.bannerBg else colors.recessed,
+                                contentColor = if (!isDark) Color.White else colors.heading,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("theme_light_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LightMode,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Warm Cream", fontWeight = FontWeight.SemiBold)
+                        }
+                        Button(
+                            onClick = { onSetDarkTheme(true) },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isDark) colors.accentTeal else colors.recessed,
+                                contentColor = if (isDark) Color.White else colors.heading,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("theme_dark_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DarkMode,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Deep Forest", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
         }
 
-        // Firebase Connection & Machine Info
+        // Firebase Connection, Lifecycle & Machine Info
         item {
-            CocoflowCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Firebase & machine details",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.heading,
+            CocoflowAnimatedSection(delayMillis = 80) {
+                CocoflowCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Firebase & machine details",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.heading,
+                        )
+                        StatusPillBadge(
+                            text = if (uiState.firebaseConnected) "CONNECTED" else "DISCONNECTED",
+                            tone = if (uiState.firebaseConnected) PillTone.OK else PillTone.FAULT,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    CocoflowInsetBox {
+                        InfoRow("Machine Name", uiState.telemetry?.machineName ?: "Cocoflow")
+                        InfoRow("Machine ID", uiState.configInfo.machineId)
+                        InfoRow("Firebase Project", uiState.configInfo.projectId)
+                        InfoRow("Telemetry Path", uiState.configInfo.telemetryPath)
+                        InfoRow("Database URL", uiState.configInfo.databaseUrl)
+                        InfoRow("Last Heartbeat", uiState.telemetry?.timestampIso ?: "None received yet")
+                        InfoRow(
+                            "Secrets Status",
+                            if (uiState.configInfo.isConfigured) {
+                                "Configured via BuildConfig"
+                            } else {
+                                "Missing: ${uiState.configInfo.missingKeys.joinToString(", ")}"
+                            },
+                        )
+                        if (uiState.configInfo.placeholderKeysDetected.isNotEmpty()) {
+                            InfoRow(
+                                "Placeholder Keys Detected",
+                                uiState.configInfo.placeholderKeysDetected.joinToString(", "),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    PreferenceToggleRow(
+                        title = "Pause Firebase listeners in background",
+                        desc = "Detaches Realtime Database listeners on ON_STOP to conserve battery and bandwidth.",
+                        checked = uiState.preferences.pauseListenerInBackground,
+                        onCheckedChange = onSetPauseInBackground,
+                        testTag = "pref_pause_in_background",
                     )
-                    StatusPillBadge(
-                        text = if (uiState.firebaseConnected) "CONNECTED" else "DISCONNECTED",
-                        tone = if (uiState.firebaseConnected) PillTone.OK else PillTone.FAULT,
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                CocoflowInsetBox {
-                    InfoRow("Machine Name", uiState.telemetry?.machineName ?: "Cocoflow")
-                    InfoRow("Machine ID", uiState.configInfo.machineId)
-                    InfoRow("Firebase Project", uiState.configInfo.projectId)
-                    InfoRow("Telemetry Path", uiState.configInfo.telemetryPath)
-                    InfoRow("Database URL", uiState.configInfo.databaseUrl)
-                    InfoRow("Last Heartbeat", uiState.telemetry?.timestampIso ?: "None received yet")
-                    InfoRow(
-                        "Secrets Status",
-                        if (uiState.configInfo.isConfigured) {
-                            "Configured via BuildConfig"
-                        } else {
-                            "Missing: ${uiState.configInfo.missingKeys.joinToString(", ")}"
-                        },
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = onReconnect,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, colors.border),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("settings_reconnect_firebase_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = null,
-                        tint = colors.heading,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Reconnect Firebase Listener", color = colors.heading, fontWeight = FontWeight.SemiBold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onReconnect,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("settings_reconnect_firebase_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            tint = colors.heading,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Reconnect Firebase Listener", color = colors.heading, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
 
         // Firebase Operator Authentication (Email & Password — never anonymous for controls)
         item {
-            CocoflowCard {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = null,
-                        tint = colors.accentTeal,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = "Firebase operator authentication",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.heading,
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Sign in with a Cocoflow Firebase Email/Password account registered on ${uiState.configInfo.projectId}. Anonymous access is never used for actuator authorization.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.muted,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                if (uiState.authSummary.isSignedIn) {
-                    CocoflowInsetBox {
-                        InfoRow("Status", "Authenticated")
-                        InfoRow("Email", uiState.authSummary.email ?: "Authenticated user")
-                        InfoRow("UID", uiState.authSummary.uid ?: "N/A")
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedButton(
-                        onClick = onSignOut,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, colors.faultBorder),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("settings_signout_button"),
+            CocoflowAnimatedSection(delayMillis = 100) {
+                CocoflowCard {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Logout,
+                            imageVector = Icons.Rounded.Lock,
                             contentDescription = null,
-                            tint = colors.faultText,
-                            modifier = Modifier.size(18.dp),
+                            tint = colors.accentTeal,
+                            modifier = Modifier.size(20.dp),
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Sign Out", color = colors.faultText, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Firebase operator authentication",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.heading,
+                        )
                     }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = email,
-                            onValueChange = { email = it },
-                            label = { Text("Operator Email") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = colors.accentTeal,
-                                unfocusedBorderColor = colors.border,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_email_input"),
-                        )
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            label = { Text("Password") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = colors.accentTeal,
-                                unfocusedBorderColor = colors.border,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_password_input"),
-                        )
-                        Button(
-                            onClick = { onSignInWithEmail(email, password) },
-                            enabled = uiState.configInfo.isConfigured && !uiState.isLoading,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colors.bannerBg,
-                                contentColor = Color.White,
-                            ),
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Sign in with a Cocoflow Firebase Email/Password account registered on ${uiState.configInfo.projectId}. Anonymous access is never used for actuator authorization.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    if (uiState.authSummary.isSignedIn) {
+                        CocoflowInsetBox {
+                            InfoRow("Status", "Authenticated")
+                            InfoRow("Email", uiState.authSummary.email ?: "Authenticated user")
+                            InfoRow("UID", uiState.authSummary.uid ?: "N/A")
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = onSignOut,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, colors.faultBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .testTag("settings_signin_button"),
+                                .testTag("settings_signout_button"),
                         ) {
-                            Text("Sign In to Cocoflow Firebase", fontWeight = FontWeight.Bold)
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                contentDescription = null,
+                                tint = colors.faultText,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Sign Out", color = colors.faultText, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = email,
+                                onValueChange = { email = it },
+                                label = { Text("Operator Email") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Email,
+                                    imeAction = ImeAction.Next,
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = colors.accentTeal,
+                                    unfocusedBorderColor = colors.border,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_email_input"),
+                            )
+                            OutlinedTextField(
+                                value = password,
+                                onValueChange = { password = it },
+                                label = { Text("Password") },
+                                singleLine = true,
+                                visualTransformation = if (passwordVisible) {
+                                    VisualTransformation.None
+                                } else {
+                                    PasswordVisualTransformation()
+                                },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    imeAction = ImeAction.Done,
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        if (uiState.configInfo.isConfigured && !uiState.isLoading) {
+                                            onSignInWithEmail(email, password)
+                                        }
+                                    },
+                                ),
+                                trailingIcon = {
+                                    IconButton(
+                                        onClick = { passwordVisible = !passwordVisible },
+                                        modifier = Modifier.testTag("settings_toggle_password_visibility"),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (passwordVisible) {
+                                                Icons.Rounded.VisibilityOff
+                                            } else {
+                                                Icons.Rounded.Visibility
+                                            },
+                                            contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                                            tint = colors.muted,
+                                        )
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = colors.accentTeal,
+                                    unfocusedBorderColor = colors.border,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_password_input"),
+                            )
+                            Button(
+                                onClick = { onSignInWithEmail(email, password) },
+                                enabled = uiState.configInfo.isConfigured && !uiState.isLoading,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.bannerBg,
+                                    contentColor = Color.White,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("settings_signin_button"),
+                            ) {
+                                Text("Sign In to Cocoflow Firebase", fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -350,6 +424,53 @@ fun SettingsScreen(
             }
         }
 
+        // Application Information & Replay Intro Curtain
+        item {
+            CocoflowCard {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = colors.accentTeal,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = "Application information",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.heading,
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                CocoflowInsetBox {
+                    InfoRow("Application", "Cocoflow Mobile (Native Kotlin + Compose)")
+                    InfoRow("Version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                    InfoRow("Package ID", BuildConfig.APPLICATION_ID)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onReplayIntro,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("settings_replay_intro_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = colors.accentTeal,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Replay Intro Curtain Animation", color = colors.heading, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
         // Honest Implementation Status Card
         item {
             CocoflowCard {
@@ -362,7 +483,7 @@ fun SettingsScreen(
                 CapabilityRow(
                     ready = true,
                     title = "Working now",
-                    detail = "Native Android Compose app, exact Cocoflow theme/logo/fonts, real-time Firebase RTDB telemetry listener (/machines/cocoflow-01/telemetry), freshness monitor, Email/Password Firebase Auth, safety interlock verification.",
+                    detail = "Native Android Compose app, exact Cocoflow homepage curtain & theme/logo/fonts, real-time Firebase RTDB telemetry listener (/machines/cocoflow-01/telemetry), freshness monitor, Email/Password Firebase Auth, 6-point safety interlock verification.",
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 CapabilityRow(
