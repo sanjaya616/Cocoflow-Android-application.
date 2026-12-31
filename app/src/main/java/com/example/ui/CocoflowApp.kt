@@ -402,18 +402,23 @@ fun CocoflowAppContent(
                                     }
                                 }
                             }
-                        }
 
-                        // Floating Dark Forest Mobile Navigation Dock matching Layout.tsx
-                        if (!useNavigationRail) {
-                            CocoflowFloatingBottomDock(
-                                activeNav = activeNav,
-                                onSelect = { navigateTo(it.route) },
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .navigationBarsPadding()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                            )
+                            // Floating Dark Forest Mobile Navigation Dock matching Layout.tsx
+                            if (!useNavigationRail) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(colors.canvas)
+                                        .navigationBarsPadding()
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CocoflowFloatingBottomDock(
+                                        activeNav = activeNav,
+                                        onSelect = { navigateTo(it.route) },
+                                    )
+                                }
+                            }
                         }
 
                         // Transient Cocoflow Toast Banner

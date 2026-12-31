@@ -127,13 +127,14 @@ class CocoflowFirebaseService(context: Context) {
         val auth = firebaseAuth ?: return
         val listener = FirebaseAuth.AuthStateListener { fa ->
             val user = fa.currentUser
+            val isVerifiedOperatorSession = user != null && !user.isAnonymous
             _authSummary.value = FirebaseAuthSummary(
-                isSignedIn = user != null,
-                uid = user?.uid,
-                email = user?.email,
+                isSignedIn = isVerifiedOperatorSession,
+                uid = if (isVerifiedOperatorSession) user?.uid else null,
+                email = if (isVerifiedOperatorSession) user?.email else null,
                 isAnonymous = user?.isAnonymous ?: false,
             )
-            if (user != null) {
+            if (isVerifiedOperatorSession) {
                 _errorMessage.value = null
                 startListening()
             } else {
@@ -179,7 +180,7 @@ class CocoflowFirebaseService(context: Context) {
         if (!configInfo.isConfigured || listenersActive) return
         val db = firebaseDatabase ?: return
         val user = firebaseAuth?.currentUser
-        if (user == null) {
+        if (user == null || user.isAnonymous) {
             _realtimeConnected.value = false
             return
         }
